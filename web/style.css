@@ -1,13 +1,23 @@
 .cell {
-    width: 256px;
-    height: 256px;
-    background-color: hotpink;
+    width: 48px;
+    height: 48px;
+    background-color: green;
     display: grid;
     place-items: center;
 }
 .piece {
     width: 32px;
     height: 32px;
-    background-color: aqua;
     border-radius: 50%;
+}
+.piece.black {
+    background-color: black;
+}
+.piece.white {
+    background-color: antiquewhite;
+}
+#board {
+    display: grid;
+    grid-template-columns: repeat(8, 48px);
+    gap: 2px;
 }
