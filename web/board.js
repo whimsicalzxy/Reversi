@@ -1,4 +1,5 @@
 const board = document.querySelector("#board");
+const pos = document.querySelector("#pos");
 const grid = [];
 for (let row = 0; row < 8; row++) {
     grid.push(Array(8).fill(0));
@@ -16,6 +17,9 @@ for (let r = 0; r < 8; r++) {
             piece.className = "piece white";
         if (grid[r][c])
             cell.append(piece);
+        cell.addEventListener("click",() => {
+            pos.textContent = "行" + (r + 1) + "，列" + (c + 1);
+        });
         board.append(cell);
     }
 }
