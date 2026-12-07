@@ -27,9 +27,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def do_POST(self):
+        global state
+        if self.path == "/api/reset":
+            state = GameState()
+            self.send_response(204)
+            self.end_headers()
+            return
+        
         if self.path != "/api/move":
             self.send_error(404)
             return
+        
         size = int(self.headers["Content-Length"])
         raw = self.rfile.read(size)
         text = raw.decode("utf-8")
