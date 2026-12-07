@@ -1,6 +1,7 @@
 const board = document.querySelector("#board");
 const pos = document.querySelector("#pos");
 const turn = document.querySelector("#turn");
+const resetbutton = document.querySelector("#reset");
 
 function draw(grid, gameover) {
     board.replaceChildren();
@@ -62,3 +63,19 @@ async function playMove(r, c) {
     await loadState();
 }
 loadState().catch(console.error);
+
+async function resetgame() {
+    resetbutton.disabled = true;
+    try {
+        const res = await fetch("/api/reset", {method : "POST"});
+        if(!res.ok)
+            throw new Error("HTTP " + res.status);
+        await loadState();
+        pos.textContent = "请点击棋格";
+    } finally {
+        resetbutton.disabled = false;
+    }
+}
+resetbutton.addEventListener("click", () => {
+    resetgame().catch(console.error);
+})
