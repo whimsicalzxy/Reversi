@@ -1,7 +1,9 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
+from pathlib import Path
 import json
 from game.state import GameState
+from game.rules import get_flips
 from game.engine import apply_move, pass_turn, get_score
 
 state = GameState()
@@ -13,11 +15,20 @@ def get_data():
         "cur": state.cur_player,
         "passes": state.passes,
         "gameover": state.game_over,
+        "last_move": state.last_move,
         "black": black,
-        "white": white
+        "white": white,
+        "legal": [(r, c) for r in range(8) for c in range(8)
+                  if not state.game_over and get_flips(state.board, r, c, state.cur_player)]
     }
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".css": "text/css", ".js": "text/javascript"}
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def do_GET(self):
         if self.path != "/api/state":
             return super().do_GET()
@@ -52,6 +63,6 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         
 if __name__ == "__main__":
-    handler = partial (Handler, directory = "web")
+    handler = partial(Handler, directory=Path(__file__).resolve().parent / "web")
     with ThreadingHTTPServer(("127.0.0.1", 8000), handler) as server:
         server.serve_forever()

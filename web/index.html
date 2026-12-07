@@ -1,16 +1,36 @@
 <!doctype html>
-<html lang = "zh-CN">
-    <head>
-        <meta charset = "utf-8">
-        <title>Reversi</title>
-        <link rel = "stylesheet" href = "style.css">
-    </head>
-    <body>
-        <h1>Reversi</h1>
-        <p id = "turn">当前玩家：黑棋</p>
-        <p id = "pos">请点击棋格</p>
-        <div id = "board"></div>
-        <button id = "reset" type = "button">再来一局</button>
-        <script src = "board.js"></script>
-    </body>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reversi</title>
+  <link rel="stylesheet" href="style.css?v=arena-3">
+  <script src="board.js?v=arena-2" defer></script>
+</head>
+<body>
+  <header><h1>Reversi</h1><p>黑白棋<span class="divider"> / </span><span id="subtitle">本地双人对局</span></p></header>
+  <main>
+    <aside aria-label="对局控制">
+      <section class="scores" aria-label="实时比分">
+        <div class="score" id="black"><i class="disc dark"></i><span>黑棋<strong>2</strong></span></div>
+        <div class="score" id="white"><i class="disc light"></i><span>白棋<strong>2</strong></span></div>
+      </section>
+      <section><h2>对局模式</h2><div class="choices" id="modes">
+        <button data-mode="local" aria-pressed="true">双人对战</button>
+        <button data-mode="ai" aria-pressed="false">人机对战</button>
+      </div></section>
+      <section id="levels" hidden><h2>电脑难度</h2><div class="choices">
+        <button data-level="easy" aria-pressed="false">简单</button>
+        <button data-level="normal" aria-pressed="true">普通</button>
+        <button data-level="hard" aria-pressed="false">困难</button>
+      </div></section>
+      <p id="turn" role="status">正在读取棋局</p>
+      <button id="reset" disabled>↻　再来一局</button>
+    </aside>
+    <section class="table" aria-label="棋盘">
+      <div class="frame"><div id="board" aria-label="八行八列棋盘"></div></div>
+      <div class="caption"><span id="pos" role="status"></span><span class="legend">可落子位置</span></div>
+    </section>
+  </main>
+</body>
 </html>
