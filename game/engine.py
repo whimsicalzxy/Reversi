@@ -16,6 +16,7 @@ def apply_move (state, row, col) :
     if not flips:
         return False
     state.board[row][col] = cur
+    state.last_move = (row, col)
     state.passes = 0
     for r, c in flips:
         state.board[r][c] = cur

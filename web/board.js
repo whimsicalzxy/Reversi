@@ -1,81 +1,93 @@
-const board = document.querySelector("#board");
-const pos = document.querySelector("#pos");
-const turn = document.querySelector("#turn");
-const resetbutton = document.querySelector("#reset");
+const $ = id => document.getElementById(id);
+const board = $("board");
+let state;
+let mode = "local";
+let level = "normal";
+let busy = false;
 
-function draw(grid, gameover) {
-    board.replaceChildren();
-    for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-            const cell = document.createElement("div");
-            cell.className = "cell";
-            const piece = document.createElement("div");
-            if (grid[r][c] == 1)
-                piece.className = "piece black";
-            if (grid[r][c] == -1)
-                piece.className = "piece white";
-            if (grid[r][c])
-                cell.append(piece);
-            cell.addEventListener("click",() => {
-                if(gameover) return;
-                pos.textContent = "行" + (r + 1) + "，列" + (c + 1);
-                playMove(r, c).catch(console.error);
-            });
-            board.append(cell);
+function render() {
+    const ai = mode === "ai";
+    $("levels").hidden = !ai;
+    $("subtitle").textContent = ai ? "人机对局设置" : "本地双人对局";
+    document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+    document.querySelectorAll("[data-level]").forEach(b => b.setAttribute("aria-pressed", b.dataset.level === level));
+    $("reset").disabled = ai || busy || !state;
+    document.querySelector(".legend").hidden = ai || !state || state.gameover;
+    if (!state) return;
+    const {black, white, cur, gameover} = state;
+    for (const [id, score, player] of [["black",black,1],["white",white,-1]]) {
+        $(id).querySelector("strong").textContent = score;
+        $(id).classList.toggle("active", !ai && !gameover && cur === player);
+    }
+    const player = cur === 1 ? "黑方" : "白方";
+    const result = black === white ? "平局" : black > white ? "黑方胜" : "白方胜";
+    $("turn").textContent = ai ? "电脑棋手尚未接入" : gameover ? "对局结束 · " + result : "轮到" + player;
+    $("pos").textContent = ai ? "返回双人对战可继续原棋局" : gameover ? "终局比分　" + black + " ∶ " + white :
+        state.passes ? "对方无合法落点，" + player + "继续" : "请选择落子位置";
+    const legal = new Set(state.legal.map(([r,c]) => r * 8 + c));
+    state.board.flat().forEach((value,i) => {
+        const cell = board.children[i];
+        const hint = !ai && legal.has(i);
+        cell.classList.toggle("legal",hint);
+        const last = state.last_move;
+        cell.classList.toggle("last", !ai && last && i === last[0] * 8 + last[1]);
+        cell.disabled = ai || gameover || busy;
+        const color = value === 1 ? "黑棋" : value === -1 ? "白棋" : hint ? "可落子" : "空格";
+        cell.setAttribute("aria-label", "第" + (Math.floor(i/8)+1) + "行第" + (i%8+1) + "列，" + color);
+        cell.replaceChildren();
+        if (value) {
+            const disc = document.createElement("span");
+            disc.className = "disc " + (value === 1 ? "dark" : "light");
+            cell.append(disc);
         }
-    }
-}
-async function loadState() {
-    const res = await fetch("/api/state");
-    if (!res.ok)
-        throw new Error("HTTP " + res.status);
-    const data = await res.json();
-    draw(data.board, data.gameover);
-    if(data.gameover) {
-        let result = "平局";
-        if (data.black > data.white)
-            result = "黑棋胜";
-        else if (data.white > data.black)
-            result = "白棋胜";
-        turn.textContent = "对局结束  " + result;
-        pos.textContent = "黑棋" + data.black + "， 白棋" + data.white;
-        return;
-    }
-    if (data.cur === 1)
-        turn.textContent = "当前玩家：黑棋";
-    else
-        turn.textContent = "当前玩家：白棋";
-}
-async function playMove(r, c) {
-    const move = {row : r, col : c};
-    const res = await fetch("/api/move", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(move)
     });
-    if (res.status === 409) {
-        pos.textContent = "这个位置不能落子，请重新选择";
-        return;
-    }
-    if (!res.ok) {
-        throw new Error("HTTP " + res.status);
-    }
-    await loadState();
 }
-loadState().catch(console.error);
 
-async function resetgame() {
-    resetbutton.disabled = true;
+async function load() {
+    const res = await fetch("/api/state");
+    if (!res.ok) throw new Error();
+    state = await res.json();
+    render();
+}
+
+async function play(path, move) {
+    if (busy || mode !== "local") return;
+    busy = true;
+    render();
+    let message = "";
     try {
-        const res = await fetch("/api/reset", {method : "POST"});
-        if(!res.ok)
-            throw new Error("HTTP " + res.status);
-        await loadState();
-        pos.textContent = "请点击棋格";
+        const options = {method: "POST"};
+        if (move) {
+            options.headers = {"Content-Type":"application/json"};
+            options.body = JSON.stringify(move);
+        }
+        const res = await fetch(path, options);
+        if (res.status === 409) message = "这个位置不能落子，请重新选择";
+        else if (!res.ok) throw new Error();
+        await load();
+    } catch {
+        message = "连接失败，请检查本地服务并刷新";
     } finally {
-        resetbutton.disabled = false;
+        busy = false;
+        render();
+        if (message && mode === "local") $("pos").textContent = message;
     }
 }
-resetbutton.addEventListener("click", () => {
-    resetgame().catch(console.error);
-})
+
+for (let i = 0; i < 64; i++) {
+    const cell = document.createElement("button");
+    cell.className = "cell";
+    cell.disabled = true;
+    cell.addEventListener("click", () => play("/api/move", {row:Math.floor(i/8), col:i%8}));
+    board.append(cell);
+}
+document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => {
+    mode = button.dataset.mode;
+    render();
+}));
+document.querySelectorAll("[data-level]").forEach(button => button.addEventListener("click", () => {
+    level = button.dataset.level;
+    render();
+}));
+$("reset").addEventListener("click", () => play("/api/reset"));
+load().catch(() => { $("turn").textContent = "连接失败，请检查本地服务并刷新"; });

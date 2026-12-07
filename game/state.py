@@ -10,3 +10,4 @@ class GameState:
         self.cur_player = 1
         self.passes = 0
         self.game_over = False
+        self.last_move = None
