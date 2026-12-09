@@ -8,6 +8,7 @@ def pass_turn (state) :
     if state.passes == 2:
         state.game_over = True
     return True
+
 def apply_move (state, row, col) :
     if state.game_over:
         return False
@@ -22,6 +23,7 @@ def apply_move (state, row, col) :
         state.board[r][c] = cur
     state.cur_player = -cur
     return True
+
 def get_score (board) :
     black = white = 0
     for row in board:

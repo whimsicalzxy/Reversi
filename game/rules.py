@@ -19,6 +19,7 @@ def get_flips_in_directions (board, row, col, dr, dc, player) :
         if is_inside(r, c) and board[r][c] == player:
             return flips
     return []
+
 def get_flips (board, row, col, player) :
     flips = []
     for dr,dc in directions:
@@ -26,9 +27,9 @@ def get_flips (board, row, col, player) :
     return flips
 
 def has_move(board, player) :
+    flips = []
     for r in range(8) :
         for c in range(8) :
-            flips =  get_flips(board, r, c, player)
-            if flips:
-                return True
-    return False
+            if get_flips(board, r, c, player):
+                flips.append((r, c))
+    return flips
