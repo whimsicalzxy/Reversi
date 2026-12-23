@@ -1,6 +1,6 @@
 from agents.minimax import best_move
 
-depths = {"easy" : 3, "normal" : 5, "hard" : 7}
+depths = {"easy" : 3, "normal" : 5, "hard" : 6}
 
 def traditional_ai_choose_move (state, level) :
     depth = depths[level]
