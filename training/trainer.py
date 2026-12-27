@@ -3,7 +3,7 @@ import torch
 from training.replay_buffer import ReplayBuffer
 from training.self_play import self_play
 from training.train import train_batches
-from pathlib import Path
+from checkpoint_paths import CHECKPOINTS, model_path, buffer_path, ensure_checkpoint_dirs
 import time
 import subprocess
 
@@ -23,15 +23,15 @@ def load_checkpoint (model, optimizer, path):
 
 def main () :
     torch.set_num_threads(1)
-    Path("checkpoints").mkdir(exist_ok = True)
-    rounds = 100
-    resume_round = 50
+    ensure_checkpoint_dirs()
+    rounds = 300
+    resume_round = 200
     games_per_round = 20
     num_simulations = 120
     tau = 1.0
     c_puct = 1.0
 
-    capacity = 30000
+    capacity = 60000
     batch_size = 64
     num_batches = 100
     lr = 0.001
@@ -39,10 +39,10 @@ def main () :
     optimizer = torch.optim.Adam(model.parameters(), lr)
     buffer = ReplayBuffer(capacity)
     if resume_round == 0:
-        save_checkpoint(model, optimizer, 0, "checkpoints/model_0000.pt")
+        save_checkpoint(model, optimizer, 0, model_path(0))
     else:
-        load_checkpoint(model, optimizer, f"checkpoints/model_{resume_round:04d}.pt")
-        buffer.load(f"checkpoints/buffer_{resume_round:04d}.pt")
+        load_checkpoint(model, optimizer, model_path(resume_round))
+        buffer.load(buffer_path(resume_round))
     
     for round in range(resume_round, rounds):
         start = time.perf_counter()
@@ -51,13 +51,13 @@ def main () :
             buffer.add_game(samples)
         if len(buffer) >= batch_size:
             L, L_policy, L_value = train_batches(model, optimizer, buffer, batch_size, num_batches)
-            with open("checkpoints/training_log.csv", "a", encoding = "utf-8") as f:
+            with open(CHECKPOINTS / "training_log.csv", "a", encoding = "utf-8") as f:
                 if f.tell() == 0:
                     f.write("round,buffer_size,loss,policy_loss,value_loss\n")
                 f.write(f"{round + 1},{len(buffer)},{L},{L_policy},{L_value}\n")   
             print(f"Loss: {L:.4f} | Policy: {L_policy:.4f} | Value: {L_value:.4f}")
-        save_checkpoint(model, optimizer, round + 1, f"checkpoints/model_{round + 1:04d}.pt")
-        buffer.save(f"checkpoints/buffer_{round + 1:04d}.pt")
+        save_checkpoint(model, optimizer, round + 1, model_path(round + 1))
+        buffer.save(buffer_path(round + 1))
         elapsed = time.perf_counter() - start
         print(f"Round {round + 1} / {rounds}: {elapsed:.2f} s")
 

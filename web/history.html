@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>历史战绩 · Reversi</title>
+  <link rel="stylesheet" href="style.css?v=arena-7">
+  <link rel="stylesheet" href="history.css?v=arena-7">
+  <script src="history.js?v=arena-7" defer></script>
+</head>
+<body class="history-page">
+  <header><h1>Reversi</h1><p>黑白棋<span class="divider"> / </span>历史战绩</p></header>
+  <main class="history-layout">
+    <div class="history-heading">
+      <div>
+        <h2>历史战绩</h2>
+        <p id="history-user"></p>
+      </div>
+      <a class="account-link back-link" id="return-link" href="index.html">← 返回棋盘</a>
+    </div>
+    <p id="history-status" role="status">正在读取历史战绩…</p>
+    <div id="history-content" hidden>
+      <section class="summary-cards" aria-label="总战绩">
+        <div><span>总对局</span><strong id="total-games">0</strong></div>
+        <div class="win"><span>胜</span><strong id="total-wins">0</strong></div>
+        <div><span>平</span><strong id="total-draws">0</strong></div>
+        <div class="loss"><span>负</span><strong id="total-losses">0</strong></div>
+        <div class="win"><span>胜率</span><strong id="total-rate">—</strong></div>
+      </section>
+      <section class="history-panel">
+        <h2>各难度战绩</h2>
+        <div class="table-scroll">
+          <table class="stats-table">
+            <thead><tr><th scope="col">AI 类型</th><th scope="col">难度</th><th scope="col">总局数</th><th scope="col">胜</th><th scope="col">平</th><th scope="col">负</th><th scope="col">胜率</th></tr></thead>
+            <tbody id="stats-body"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="history-panel">
+        <div class="records-heading">
+          <h2>历史对局</h2>
+          <div class="filters">
+            <label for="filter-ai">AI 类型</label>
+            <select id="filter-ai" aria-label="筛选AI类型">
+              <option value="all">全部 AI</option>
+              <option value="traditional">传统 AI</option>
+              <option value="neural">深度学习 AI</option>
+            </select>
+            <label for="filter-level">难度</label>
+            <select id="filter-level" aria-label="筛选难度">
+              <option value="all">全部难度</option>
+              <option value="easy">简单</option>
+              <option value="normal">普通</option>
+              <option value="hard">困难</option>
+            </select>
+          </div>
+        </div>
+        <p id="record-count" class="record-count"></p>
+        <div class="table-scroll" id="record-table" hidden>
+          <table class="records-table">
+            <thead><tr><th scope="col">完成时间</th><th scope="col">AI 类型</th><th scope="col">难度</th><th scope="col">比分（你 : AI）</th><th scope="col">结果</th><th scope="col">用时</th></tr></thead>
+            <tbody id="records-body"></tbody>
+          </table>
+        </div>
+        <p class="empty-records" id="empty-records" hidden>暂无符合条件的对局记录。</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

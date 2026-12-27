@@ -1,6 +1,6 @@
-from agents.model import PolicyValueNet
+from agents.neural_ai import load_model, neural_ai_choose_move, make_neural_player
+from checkpoint_paths import CHECKPOINTS
 import torch
-from agents.mcts import search
 from game.state import GameState
 from game.engine import has_move, pass_turn, apply_move, get_score
 from main import show_board
@@ -24,24 +24,6 @@ def human_choose_move (state) :
                 return row, col
             else:
                 print("这个位置不能落子")
-def load_model (path) :
-    model = PolicyValueNet()
-    data = torch.load(path, map_location = "cpu", weights_only = True)
-    model.load_state_dict(data["model_state_dict"])
-    model.eval()
-    return model
-def neural_ai_choose_move (state, model, num_simulations, c_puct = 1.0) :
-    node = search(state, model, num_simulations, c_puct)
-    max_n = 0
-    best_move = None
-    for move, edge in node.children.items():
-        if edge.n > max_n:
-            max_n = edge.n
-            best_move = move
-    return best_move
-def make_neural_player (round_id, num_simulations) :
-    model = load_model(f"checkpoints/model_{round_id:04d}.pt")
-    return lambda state: neural_ai_choose_move(state, model, num_simulations)
 def random_move (state) :
     return random.choice(has_move(state.board, state.cur_player))
 
@@ -162,8 +144,14 @@ def show_result (data) :
         num, s1, s2 = result
         print(f"Game {num}： {s1} : {s2}")
 def log_evaluation (result, info1, info2) :
-    with open("checkpoints/evaluation_log.csv", "a", encoding = "utf-8", newline = "") as f:
+    CHECKPOINTS.mkdir(exist_ok=True)
+    with open(CHECKPOINTS / "evaluation_log.csv", "a", encoding = "utf-8", newline = "") as f:
         writer = csv.writer(f)
+        if f.tell() == 0:
+            writer.writerow(["player1_type", "player1_round", "player1_simulations", "player1_depth",
+                             "player2_type", "player2_round", "player2_simulations", "player2_depth",
+                             "wins", "draws", "losses", "win_rate", "avg_diff",
+                             "avg_time_player1", "avg_time_player2"])
         list1 = list(info1.values())
         list2 = list(info2.values())
         list3 = [value for key, value in result.items() if key != "results"]
