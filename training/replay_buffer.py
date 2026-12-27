@@ -21,4 +21,4 @@ class ReplayBuffer () :
         torch.save(data, path)
     def load(self, path):
         data = torch.load(path, map_location = "cpu", weights_only = True)
-        self.buffer = deque(data["samples"], maxlen = data["capacity"])
+        self.buffer = deque(data["samples"], maxlen = self.buffer.maxlen)

@@ -11,17 +11,17 @@ def main():
 
     num_simulations = 100
     num_game = 50
+    examine_round = 200
 
-    player1 = make_neural_player(100, num_simulations)
+    player1 = make_neural_player(examine_round, num_simulations)
     info1 = {
         "type": 1,
-        "round": 100,
+        "round": examine_round,
         "simulations": num_simulations,
         "depth": None
     }
-
-    for i in range(10):
-        round_id = 10 * i
+    for i in range(5):
+        round_id = 40 * i
 
         player2 = make_neural_player(round_id, num_simulations)
         info2 = {
@@ -31,7 +31,7 @@ def main():
             "depth": None
         }
 
-        print(f"\nModel 100 vs Model {round_id}")
+        print(f"\nModel {examine_round} vs Model {round_id}")
 
         result = evaluate_players(player1, player2, num_game)
         show_result(result)

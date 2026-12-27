@@ -4,15 +4,62 @@ from functools import partial
 from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 import json
-from agents.ai import depths, traditional_ai_choose_move
+import sqlite3
+import time
+import unicodedata
+
+from agents.ai import depths, ai_types, choose_move
+from database import Database
 from game.state import GameState
-from game.rules import get_flips
+from game.rules import get_flips, has_move
 from game.engine import apply_move, pass_turn, get_score
 
-games = {"local": GameState(), "ai": GameState()}
-game_locks = {mode: Lock() for mode in games}
-game_ids = dict.fromkeys(games, 0)
+
+database = Database()
+games = {}
+games_lock = Lock()
+
+
+class GameRoom:
+    def __init__(self):
+        self.lock = Lock()
+        self.reset()
+
+    def reset(self):
+        self.state = GameState()
+        self.game_id = uuid4().hex
+        self.revision = 0
+        self.ai_type = None
+        self.level = None
+        self.started_at = None
+
+    def data(self):
+        return {
+            **get_data(self.state),
+            "game_id": self.game_id,
+            "revision": self.revision,
+            "ai_type": self.ai_type,
+            "level": self.level,
+        }
+
+
+def get_room(username, mode):
+    with games_lock:
+        if username not in games:
+            games[username] = {"local": GameRoom(), "ai": GameRoom()}
+        return games[username][mode]
+
+
+def normalize_username(value):
+    if not isinstance(value, str):
+        raise ValueError("Invalid username")
+    username = unicodedata.normalize("NFC", value.strip())
+    if not 1 <= len(username) <= 24 or any(unicodedata.category(c).startswith("C") for c in username):
+        raise ValueError("Invalid username")
+    return username
+
 
 def get_data(state):
     black, white = get_score(state.board)
@@ -37,17 +84,29 @@ def get_data(state):
         "flips": flips,
     }
 
-def advance_turn(state):
+
+def advance_turn(state, mode="local"):
+    # In AI games leave a forced human pass pending unless both sides are stuck.
+    if mode == "ai" and state.cur_player == 1:
+        if not has_move(state.board, 1) and not has_move(state.board, -1):
+            pass_turn(state)
+            pass_turn(state)
+        return
     if pass_turn(state):
         pass_turn(state)
 
 
-def play_computer(state, level):
-    while not state.game_over and state.cur_player == -1:
-        move = traditional_ai_choose_move(state, level)
-        if move is None or not apply_move(state, *move):
-            return False
-        advance_turn(state)
+def play_computer(state, level, ai_type="traditional"):
+    if state.game_over or state.cur_player != -1:
+        return True
+    # At most one computer move per request; a human pass requires a new request.
+    if not has_move(state.board, -1):
+        advance_turn(state, "ai")
+        return True
+    move = choose_move(state, level, ai_type)
+    if move is None or not apply_move(state, *move):
+        return False
+    advance_turn(state, "ai")
     return True
 
 
@@ -58,87 +117,185 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def send_json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def no_content(self):
+        self.send_response(204)
+        self.end_headers()
+
+    def read_json(self):
+        size = int(self.headers.get("Content-Length", "0"))
+        if not 0 < size <= 4096:
+            raise ValueError("Invalid data length")
+        data = json.loads(self.rfile.read(size))
+        if not isinstance(data, dict):
+            raise ValueError("Invalid data")
+        return data
+
+    def get_username(self, query):
+        try:
+            username = normalize_username(query.get("username", [None])[0])
+        except ValueError:
+            self.send_error(401, "Login required")
+            return None
+        if not database.user_exists(username):
+            self.send_error(401, "Login required")
+            return None
+        return username
+
     def get_mode(self, query):
-        mode = parse_qs(query, keep_blank_values=True).get("mode", ["local"])[0]
-        if mode not in games:
+        mode = query.get("mode", ["local"])[0]
+        if mode not in ("local", "ai"):
             self.send_error(400, "Unknown game mode")
             return None
         return mode
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path != "/api/state":
+        if url.path not in ("/api/state", "/api/history"):
             return super().do_GET()
-        mode = self.get_mode(url.query)
-        if mode is None:
-            return
-        with game_locks[mode]:
-            data = get_data(games[mode])
-            data["game_id"] = game_ids[mode]
-            body = json.dumps(data).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(body)
+        query = parse_qs(url.query, keep_blank_values=True)
+        try:
+            username = self.get_username(query)
+            if username is None:
+                return
+            if url.path == "/api/history":
+                self.send_json(database.history(username))
+                return
+            mode = self.get_mode(query)
+            if mode is None:
+                return
+            room = get_room(username, mode)
+            with room.lock:
+                data = room.data()
+            self.send_json(data)
+        except sqlite3.Error:
+            self.send_error(500, "Database unavailable")
+
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in ("/api/reset", "/api/move"):
+        if url.path not in ("/api/login", "/api/reset", "/api/move", "/api/pass"):
             self.send_error(404)
             return
-        mode = self.get_mode(url.query)
-        if mode is None:
-            return
-        if url.path == "/api/reset":
-            with game_locks[mode]:
-                games[mode] = GameState()
-                game_ids[mode] += 1
-            self.send_response(204)
-            self.end_headers()
+        try:
+            payload = self.read_json()
+        except (ValueError, TypeError, UnicodeError):
+            self.send_error(400, "Invalid request data")
             return
 
         try:
-            size = int(self.headers.get("Content-Length", "0"))
-            if size <= 0:
-                raise ValueError
-            move = json.loads(self.rfile.read(size))
-            row, col = move["row"], move["col"]
+            if url.path == "/api/login":
+                try:
+                    username = normalize_username(payload.get("username"))
+                except ValueError:
+                    self.send_error(400, "Invalid username")
+                    return
+                database.register(username)
+                self.send_json({"username": username})
+                return
+
+            query = parse_qs(url.query, keep_blank_values=True)
+            username = self.get_username(query)
+            if username is None:
+                return
+            mode = self.get_mode(query)
+            if mode is None:
+                return
+            room = get_room(username, mode)
+            self.handle_game(room, username, mode, url.path, payload)
+        except sqlite3.Error:
+            self.send_error(500, "Database unavailable")
+
+    def handle_game(self, room, username, mode, path, payload):
+        game_id = payload.get("game_id")
+        if path == "/api/reset":
+            with room.lock:
+                if game_id != room.game_id:
+                    self.send_error(409, "Game changed")
+                    return
+                room.reset()
+            self.no_content()
+            return
+
+        is_pass = path == "/api/pass"
+        if is_pass and mode != "ai":
+            self.send_error(400, "Manual pass is only available in AI mode")
+            return
+        if not is_pass:
+            row, col = payload.get("row"), payload.get("col")
             if type(row) is not int or type(col) is not int:
-                raise ValueError
-        except (ValueError, TypeError, KeyError):
-            self.send_error(400, "Invalid move data")
-            return
+                self.send_error(400, "Invalid move data")
+                return
 
-        level = move.get("level", "normal")
-        if mode == "ai" and (not isinstance(level, str) or level not in depths):
-            self.send_error(400, "Unknown difficulty")
-            return
+        level = payload.get("level", "normal")
+        ai_type = payload.get("ai_type", "traditional")
+        if mode == "ai":
+            if not isinstance(level, str) or level not in depths:
+                self.send_error(400, "Unknown difficulty")
+                return
+            if not isinstance(ai_type, str) or ai_type not in ai_types:
+                self.send_error(400, "Unknown AI type")
+                return
 
-        with game_locks[mode]:
-            original = games[mode]
-            current_game = game_ids[mode]
-        if move.get("game_id", current_game) != current_game:
-            self.send_error(409, "Game changed")
-            return
+        with room.lock:
+            original = room.state
+            revision = payload.get("revision")
+            if (game_id != room.game_id or type(revision) is not int
+                    or revision != room.revision):
+                self.send_error(409, "Game changed")
+                return
+            if mode == "ai" and room.ai_type is not None:
+                if (ai_type, level) != (room.ai_type, room.level):
+                    self.send_error(409, "AI settings locked for this game")
+                    return
+            started_at = room.started_at if room.started_at is not None else time.monotonic()
+
         state = deepcopy(original)
-        if (mode == "ai" and state.cur_player != 1) or not apply_move(state, row, col):
-            self.send_error(409, "Illegal Move")
-            return
-        advance_turn(state)
-        if mode == "ai" and not play_computer(state, level):
-            self.send_error(500, "Computer could not play a legal move")
-            return
-        # A reset or another accepted move may have replaced the board during search.
-        with game_locks[mode]:
-            unchanged = games[mode] is original
-            if unchanged:
-                games[mode] = state
-        if not unchanged:
-            self.send_error(409, "Game changed")
-            return
-        self.send_response(204)
-        self.end_headers()
-        
+        if is_pass:
+            if state.game_over or state.cur_player != 1 or not pass_turn(state):
+                self.send_error(409, "Human pass is not allowed")
+                return
+            advance_turn(state, "ai")
+        else:
+            if (mode == "ai" and state.cur_player != 1) or not apply_move(state, row, col):
+                self.send_error(409, "Illegal Move")
+                return
+            advance_turn(state, mode)
+
+        if mode == "ai":
+            try:
+                if not play_computer(state, level, ai_type):
+                    self.send_error(500, "Computer could not play a legal move")
+                    return
+            except (ImportError, FileNotFoundError):
+                self.send_error(503, "Neural AI requires PyTorch and its model checkpoint")
+                return
+
+        # Revalidate after search; reset or a concurrent action may have won the race.
+        with room.lock:
+            if room.state is not original or room.game_id != game_id:
+                self.send_error(409, "Game changed")
+                return
+            if mode == "ai" and state.game_over:
+                black, white = get_score(state.board)
+                database.record_match(game_id, username, ai_type, level, black, white,
+                                      time.monotonic() - started_at)
+            room.state = state
+            room.revision += 1
+            room.started_at = started_at
+            if mode == "ai":
+                room.ai_type, room.level = ai_type, level
+        self.no_content()
+
+
 if __name__ == "__main__":
+    database.initialize()
     handler = partial(Handler, directory=Path(__file__).resolve().parent / "web")
-    with ThreadingHTTPServer(("127.0.0.1", 8000), handler) as server:
+    with ThreadingHTTPServer(("0.0.0.0", 8000), handler) as server:
         server.serve_forever()
