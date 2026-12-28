@@ -3,6 +3,7 @@ const board = $("board");
 const USER_KEY = "reversi.username";
 let username = "";
 let loginLoading = false;
+let registering = false;
 let state;
 let confirmedState;
 let mode = "local";
@@ -50,25 +51,43 @@ function showLogin(message = "") {
     $("login-error").hidden = !message;
 }
 
+function setRegisterMode(enabled) {
+    registering = enabled;
+    $("login-title").textContent = enabled ? "注册 Reversi ID" : "欢迎来到 Reversi";
+    $("username").placeholder = enabled ? "请输入要注册的 ID" : "请输入你的 ID";
+    $("login-button").textContent = enabled ? "注册并开始游戏 →" : "开始游戏 →";
+    $("account-prompt").textContent = enabled ? "已有 ID？" : "还没有 ID？";
+    $("register-toggle").textContent = enabled ? "返回登录" : "注册";
+    $("login-error").hidden = true;
+}
+
 async function login(value) {
     if (loginLoading) return;
     const name = value.trim();
     if (!name) {
-        $("login-error").textContent = "请输入你的潮人ID";
+        $("login-error").textContent = "请输入 ID";
         $("login-error").hidden = false;
         return;
     }
     loginLoading = true;
     $("login-button").disabled = true;
+    $("register-toggle").disabled = true;
     $("username").disabled = true;
     $("login-error").hidden = true;
     try {
-        const res = await fetch("/api/login", {
+        const res = await fetch(registering ? "/api/register" : "/api/login", {
             method: "POST", headers: {"Content-Type":"application/json"},
             body: JSON.stringify({username:name}),
         });
-        if (!res.ok) throw new Error(res.status === 400 ? "请输入 1～24 个有效字符" : "登录失败，请检查本地服务");
+        if (res.status === 400) throw new Error("请输入 1～24 个有效字符");
+        if (res.status === 404 && !registering) {
+            rememberUsername("");
+            throw new Error("该 ID 尚未注册，请先注册。");
+        }
+        if (res.status === 409 && registering) throw new Error("该 ID 已被注册，请换一个或返回登录。");
+        if (!res.ok) throw new Error(registering ? "注册失败，请重试" : "登录失败，请检查本地服务");
         username = (await res.json()).username;
+        setRegisterMode(false);
         await load("local", ++actionId);
         rememberUsername(username);
         $("current-user").textContent = username;
@@ -79,10 +98,11 @@ async function login(value) {
         if (location.search) history.replaceState(null, "", location.pathname);
         render();
     } catch (error) {
-        showLogin(error.message || "登录失败，请重试");
+        showLogin(error.message || (registering ? "注册失败，请重试" : "登录失败，请重试"));
     } finally {
         loginLoading = false;
         $("login-button").disabled = false;
+        $("register-toggle").disabled = false;
         $("username").disabled = false;
     }
 }
@@ -106,6 +126,7 @@ function render() {
         button.setAttribute("aria-pressed", selected);
     });
     $("reset").disabled = !state || (busy && !thinking);
+    $("undo").disabled = busy || !state?.can_undo || state.gameover;
     const needsPass = Boolean(canPass()) && !thinking;
     $("pass").hidden = !needsPass;
     $("pass").disabled = !needsPass || busy;
@@ -201,8 +222,10 @@ function previewMove({row, col}) {
 async function play(path, move) {
     const isPass = path === "/api/pass";
     const isReset = path === "/api/reset";
+    const isUndo = path === "/api/undo";
     if (!state || (busy && (!isReset || !thinking))) return;
     if (isPass && !canPass()) return;
+    if (isUndo && (!state.can_undo || state.gameover)) return;
     if (move && !state.legal.some(([row, col]) => row === move.row && col === move.col)) {
         invalidCell = move.row * 8 + move.col;
         render();
@@ -267,11 +290,17 @@ document.querySelectorAll("[data-level]").forEach(button => button.addEventListe
     level = button.dataset.level;
     render();
 }));
+$("show-rules").addEventListener("click", () => $("rules").showModal());
 $("pass").addEventListener("click", () => play("/api/pass"));
+$("undo").addEventListener("click", () => play("/api/undo"));
 $("reset").addEventListener("click", () => play("/api/reset"));
 $("login-form").addEventListener("submit", event => {
     event.preventDefault();
     login($("username").value);
+});
+$("register-toggle").addEventListener("click", () => {
+    setRegisterMode(!registering);
+    $("username").focus();
 });
 $("switch-user").addEventListener("click", () => {
     $("username").value = username;

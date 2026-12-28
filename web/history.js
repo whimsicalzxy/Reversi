@@ -15,7 +15,7 @@ function savedUsername() {
 
 const username = new URLSearchParams(location.search).get("username") || savedUsername();
 if (username) {
-    $("history-user").textContent = "潮人ID · " + username;
+    $("history-user").textContent = "ID · " + username;
     $("return-link").href = "index.html?" + new URLSearchParams({username});
 }
 
@@ -86,16 +86,16 @@ function renderRecords() {
 
 async function loadHistory() {
     if (!username) {
-        $("history-status").textContent = "请先返回棋盘输入潮人ID。";
+        $("history-status").textContent = "请先返回棋盘登录。";
         return;
     }
     try {
         const res = await fetch("/api/history?" + new URLSearchParams({username}));
         if (!res.ok) {
-            throw new Error(res.status === 401 ? "未找到该潮人ID，请返回棋盘登录。" : "读取战绩失败，请稍后刷新重试。");
+            throw new Error(res.status === 401 ? "未找到该 ID，请返回棋盘登录。" : "读取战绩失败，请稍后刷新重试。");
         }
         const data = await res.json();
-        $("history-user").textContent = "潮人ID · " + data.username;
+        $("history-user").textContent = "ID · " + data.username;
         records = data.matches;
         renderStats(data);
         renderRecords();

@@ -4,26 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Reversi</title>
-  <link rel="stylesheet" href="style.css?v=arena-7">
-  <script src="board.js?v=arena-7" defer></script>
+  <link rel="stylesheet" href="style.css?v=arena-10">
+  <script src="board.js?v=arena-10" defer></script>
 </head>
 <body class="login-mode">
-  <header><h1>Reversi</h1><p>黑白棋<span class="divider"> / </span><span id="subtitle">本地双人对局</span></p></header>
+  <header>
+    <h1>Reversi</h1>
+    <p>黑白棋<span class="divider"> / </span><span id="subtitle">本地双人对局</span>
+      <button id="show-rules" class="account-link" type="button" aria-haspopup="dialog">玩法介绍</button>
+    </p>
+  </header>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <h2 id="rules-title">黑白棋怎么玩？</h2>
+    <p>黑棋先手，双方轮流落子。点击绿点放下一枚棋子，<strong>夹住对方的棋子，就能把它们翻成自己的颜色。</strong></p>
+    <div class="rules-example" role="img" aria-label="左边是黑棋，中间是两枚白棋。在右边绿点落黑棋后，四枚棋子都变成黑色。">
+      <div class="rules-row">
+        <i class="disc dark"></i><i class="disc light"></i><i class="disc light"></i><i class="rules-dot"></i>
+      </div>
+      <span>黑棋落在右侧绿点 ↓</span>
+      <div class="rules-row">
+        <i class="disc dark"></i><i class="disc dark"></i><i class="disc dark"></i><i class="disc dark"></i>
+      </div>
+    </div>
+    <p><strong>怎样才算夹住？</strong> 从新棋子出发，横、竖或斜着看，连续越过一枚或多枚对方棋子后，紧接着是自己的棋子。中间不能有空格。一次夹住多个方向，就全部翻转。</p>
+    <p><strong>没地方下？</strong> 至少能翻一枚才能落子。无处可下时由对方继续，看到「跳过回合」就点一下。</p>
+    <p><strong>谁赢了？</strong> 双方都无处可下时，哪怕还有空格，对局也结束。棋子多的一方获胜，一样多就平局。</p>
+    <form method="dialog"><button class="primary-button">知道了</button></form>
+  </dialog>
   <section id="login-view" aria-label="登录">
     <div class="login-discs" aria-hidden="true"><i class="disc dark"></i><i class="disc light"></i></div>
-    <h2>欢迎来到 Reversi</h2>
+    <h2 id="login-title">欢迎来到 Reversi</h2>
     <form id="login-form">
-      <label for="username">潮人ID</label>
-      <input id="username" name="username" type="text" placeholder="请输入你的潮人ID" maxlength="24" required autocomplete="username">
+      <label for="username">ID</label>
+      <input id="username" name="username" type="text" placeholder="请输入你的 ID" maxlength="24" required autocomplete="username">
       <button id="login-button" class="primary-button" type="submit">开始游戏 →</button>
       <p id="login-error" role="alert" hidden></p>
     </form>
-    <p class="login-note">无需注册，使用相同潮人ID可查看历史战绩。</p>
+    <p class="login-note"><span id="account-prompt">还没有 ID？</span><button id="register-toggle" type="button">注册</button></p>
   </section>
   <main id="game-view" hidden>
     <aside aria-label="对局控制">
       <div class="account-bar">
-        <div class="account-identity"><span>潮人ID</span><strong id="current-user"></strong></div>
+        <div class="account-identity"><span>ID</span><strong id="current-user"></strong></div>
         <nav aria-label="用户操作">
           <a id="history-link" class="account-link" href="history.html">历史战绩</a>
           <button id="switch-user" type="button" class="account-link">切换用户</button>
@@ -48,7 +70,10 @@
       </div><p id="level-detail"></p></section>
       <p id="turn" role="status">正在读取棋局</p>
       <button id="pass" hidden disabled>跳过回合 →</button>
-      <button id="reset" disabled>↻　再来一局</button>
+      <div class="game-actions">
+        <button id="undo" type="button" disabled>↶ 悔棋</button>
+        <button id="reset" disabled>↻　再来一局</button>
+      </div>
     </aside>
     <section class="table" aria-label="棋盘">
       <p id="move-error" role="alert" hidden>这个位置不能落子，请重新选择</p>

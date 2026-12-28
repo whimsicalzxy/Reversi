@@ -34,6 +34,7 @@ class GameRoom:
         self.ai_type = None
         self.level = None
         self.started_at = None
+        self.previous = None
 
     def data(self):
         return {
@@ -42,6 +43,7 @@ class GameRoom:
             "revision": self.revision,
             "ai_type": self.ai_type,
             "level": self.level,
+            "can_undo": self.previous is not None and not self.state.game_over,
         }
 
 
@@ -180,7 +182,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in ("/api/login", "/api/reset", "/api/move", "/api/pass"):
+        if url.path not in ("/api/login", "/api/register", "/api/reset", "/api/move", "/api/pass", "/api/undo"):
             self.send_error(404)
             return
         try:
@@ -190,13 +192,21 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         try:
-            if url.path == "/api/login":
+            if url.path in ("/api/login", "/api/register"):
                 try:
                     username = normalize_username(payload.get("username"))
                 except ValueError:
                     self.send_error(400, "Invalid username")
                     return
-                database.register(username)
+                if url.path == "/api/register":
+                    if not database.register(username):
+                        self.send_error(409, "ID already registered")
+                        return
+                    self.send_json({"username": username}, 201)
+                    return
+                if not database.user_exists(username):
+                    self.send_error(404, "ID not registered")
+                    return
                 self.send_json({"username": username})
                 return
 
@@ -220,6 +230,20 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_error(409, "Game changed")
                     return
                 room.reset()
+            self.no_content()
+            return
+
+        if path == "/api/undo":
+            with room.lock:
+                revision = payload.get("revision")
+                if (game_id != room.game_id or type(revision) is not int
+                        or revision != room.revision or room.previous is None
+                        or room.state.game_over):
+                    self.send_error(409, "Undo is not available")
+                    return
+                room.state, room.ai_type, room.level, room.started_at = room.previous
+                room.previous = None
+                room.revision += 1
             self.no_content()
             return
 
@@ -279,13 +303,16 @@ class Handler(SimpleHTTPRequestHandler):
 
         # Revalidate after search; reset or a concurrent action may have won the race.
         with room.lock:
-            if room.state is not original or room.game_id != game_id:
+            if room.state is not original or room.game_id != game_id or room.revision != revision:
                 self.send_error(409, "Game changed")
                 return
             if mode == "ai" and state.game_over:
                 black, white = get_score(state.board)
                 database.record_match(game_id, username, ai_type, level, black, white,
                                       time.monotonic() - started_at)
+            room.previous = None if state.game_over else (
+                original, room.ai_type, room.level, room.started_at
+            )
             room.state = state
             room.revision += 1
             room.started_at = started_at

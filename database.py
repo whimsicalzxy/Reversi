@@ -49,10 +49,10 @@ class Database:
 
     def register(self, username):
         with closing(self.connect()) as conn, conn:
-            conn.execute(
+            return conn.execute(
                 "INSERT INTO users(username, created_at) VALUES(?, ?) "
                 "ON CONFLICT(username) DO NOTHING", (username, now_iso())
-            )
+            ).rowcount == 1
 
     def user_exists(self, username):
         with closing(self.connect()) as conn:

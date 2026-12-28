@@ -26,7 +26,6 @@ def human_choose_move (state) :
                 print("这个位置不能落子")
 def random_move (state) :
     return random.choice(has_move(state.board, state.cur_player))
-
 def get_player (mode) :
     info = {
         "type": mode,
@@ -48,7 +47,6 @@ def get_player (mode) :
         return random_move, info
     if mode == "4":
         return human_choose_move, info
-
 def make_opening (num_moves, rng) :
     state = GameState()
     for i in range(num_moves):
@@ -78,7 +76,6 @@ def play_game (black_player, white_player, show = True, initial_state = None) :
         print(f"black: {black}, white: {white}")
         print("winner is BLACK!" if black > white else ("Tie!" if black == white else "winner is WHITE!"))
     return state
-
 def make_timed_player (player) :
     stats = {"time": 0.0, "move": 0}
     def choose_move(state):
@@ -88,7 +85,6 @@ def make_timed_player (player) :
         stats["move"] += 1
         return row, col
     return choose_move, stats
-
 def evaluate_players (player1, player2, num_game, opening_moves = 6, seed = 20261225) :
     p1, stats1 = make_timed_player(player1)
     p2, stats2 = make_timed_player(player2)
@@ -122,7 +118,6 @@ def evaluate_players (player1, player2, num_game, opening_moves = 6, seed = 2026
         "results": results
     }
     return play_data
-
 def benchmark_model (round_id, num_simulations, num_game, depths = (3, 5, 6)):
     player_neural = make_neural_player(round_id, num_simulations)
     results = {}

@@ -58,6 +58,10 @@ def login(request, username):
     return request("/api/login", payload={"username": username})
 
 
+def register(request, username):
+    return request("/api/register", payload={"username": username})
+
+
 def state(request, username, mode="ai"):
     code, data = request("/api/state", username, mode)
     assert code == 200
@@ -113,7 +117,15 @@ def test_login_and_user_isolation():
         assert login(request, "   ")[0] == 400
         assert login(request, "x" * 25)[0] == 400
         assert login(request, "bad\x00name")[0] == 400
+        assert login(request, "潮人A")[0] == 404
+        assert not server.database.user_exists("潮人A")
+        assert register(request, "   ")[0] == 400
+        assert register(request, "x" * 25)[0] == 400
+        assert register(request, "bad\x00name")[0] == 400
+        assert register(request, "  潮人A  ") == (201, {"username": "潮人A"})
+        assert register(request, "潮人A")[0] == 409
         assert login(request, "  潮人A  ") == (200, {"username": "潮人A"})
+        assert register(request, "O'Neil")[0] == 201
         assert login(request, "O'Neil")[0] == 200
         a, b = state(request, "潮人A", "local"), state(request, "O'Neil", "local")
         assert a["game_id"] != b["game_id"]
@@ -123,6 +135,7 @@ def test_login_and_user_isolation():
         assert state(request, "O'Neil", "local") == b
         assert state(request, "潮人A", "ai")["black"] == 2
         assert login(request, "潮人A")[0] == 200
+        assert register(request, "潮人A")[0] == 409
         assert state(request, "潮人A", "local") == after
         assert move(request, "潮人A", a, "local") == 409
         assert reset(request, "O'Neil", after, "local") == 409
@@ -132,8 +145,8 @@ def test_login_and_user_isolation():
 def test_ai_settings_lock_reset_and_stale_actions():
     with running_server() as request, patch("server.choose_move",
             side_effect=lambda s, *_: has_move(s.board, s.cur_player)[0]):
-        login(request, "A")
-        login(request, "B")
+        assert register(request, "A")[0] == 201
+        assert register(request, "B")[0] == 201
         first = state(request, "A")
         assert first["ai_type"] is None
         assert move(request, "A", first, ai_type="neural", level="easy") == 204
@@ -154,8 +167,8 @@ def test_ai_settings_lock_reset_and_stale_actions():
 
 def test_history_completed_matches_statistics_and_persistence():
     with running_server() as request:
-        login(request, "A")
-        login(request, "B")
+        assert register(request, "A")[0] == 201
+        assert register(request, "B")[0] == 201
         room = server.get_room("A", "ai")
         for ai_type in ("traditional", "neural"):
             for level in ("easy", "normal", "hard"):
@@ -172,6 +185,10 @@ def test_history_completed_matches_statistics_and_persistence():
                     assert choose.call_count == 2
                     final = state(request, "A")
                     assert final["gameover"] and (final["black"], final["white"]) == (22, 42)
+                    assert not final["can_undo"]
+                    assert request("/api/undo", "A", "ai", {
+                        "game_id": final["game_id"], "revision": final["revision"],
+                    })[0] == 409
                     assert skip(request, "A", pending, ai_type, level) == 409
                     assert skip(request, "A", final, ai_type, level) == 409
                     assert reset(request, "A", final) == 204
@@ -196,8 +213,8 @@ def test_history_completed_matches_statistics_and_persistence():
 
 def test_reset_during_search_prevents_late_history():
     with running_server() as request:
-        login(request, "A")
-        login(request, "B")
+        assert register(request, "A")[0] == 201
+        assert register(request, "B")[0] == 201
         room = server.get_room("A", "ai")
         with room.lock:
             room.state = endgame()
@@ -229,7 +246,7 @@ def test_reset_during_search_prevents_late_history():
 
 def test_completed_local_game_not_recorded():
     with running_server() as request:
-        login(request, "A")
+        assert register(request, "A")[0] == 201
         room = server.get_room("A", "local")
         with room.lock:
             room.state = endgame()
@@ -241,3 +258,37 @@ def test_completed_local_game_not_recorded():
         assert move(request, "A", current, "local") == 204
         assert state(request, "A", "local")["gameover"]
         assert history(request, "A")["total"]["games"] == 0
+
+
+def test_undo_restores_one_turn_only():
+    with running_server() as request, patch("server.choose_move",
+            side_effect=lambda s, *_: has_move(s.board, s.cur_player)[0]):
+        assert register(request, "A")[0] == 201
+        assert register(request, "B")[0] == 201
+        for mode in ("local", "ai"):
+            def undo(current):
+                return request("/api/undo", "A", mode, {
+                    "game_id": current["game_id"], "revision": current["revision"],
+                })[0]
+
+            opening = state(request, "A", mode)
+            assert not opening["can_undo"] and undo(opening) == 409
+            assert move(request, "A", opening, mode) == 204
+            first = state(request, "A", mode)
+            assert first["can_undo"]
+            assert move(request, "A", first, mode) == 204
+            second = state(request, "A", mode)
+            assert undo(first) == 409
+            assert undo(second) == 204
+            restored = state(request, "A", mode)
+            assert restored == {**first, "revision": second["revision"] + 1, "can_undo": False}
+            assert undo(restored) == 409
+            assert not state(request, "B", mode)["can_undo"]
+            assert move(request, "A", restored, mode) == 204
+            assert state(request, "A", mode)["can_undo"]
+            assert reset(request, "A", state(request, "A", mode), mode) == 204
+            assert not state(request, "A", mode)["can_undo"]
+            fresh = state(request, "A", mode)
+            assert move(request, "A", fresh, mode) == 204
+            assert undo(state(request, "A", mode)) == 204
+            assert state(request, "A", mode) == {**fresh, "revision": 2}
