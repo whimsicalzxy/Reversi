@@ -11,7 +11,18 @@ class ReplayBuffer () :
         return len(self.buffer)
     def sample(self, batch_size):
         batch = random.sample(self.buffer, batch_size)
-        states, pis, zs = zip(*batch)
+        new_batch = []
+        for state, pi, z in batch:
+            op = random.randrange(8)
+            state = torch.rot90(state, op % 4, dims = (-2, -1))
+            pi = pi.reshape((8, 8))
+            pi = torch.rot90(pi, op % 4, dims = (-2, -1))
+            if op >= 4:
+                state = torch.flip(state, dims = (-1, ))
+                pi = torch.flip(pi, dims = (-1, ))
+            pi = pi.reshape(64)
+            new_batch.append((state, pi, z))
+        states, pis, zs = zip(*new_batch)
         tensor_state = torch.stack(states)
         tensor_pi = torch.stack(pis)
         z = torch.tensor(zs, dtype = torch.float32).unsqueeze(1)

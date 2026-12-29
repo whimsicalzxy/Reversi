@@ -6,6 +6,8 @@ from agents.inference import predict
 from agents.encoding import encode_move
 from agents.heuristic import terminal_score
 from copy import deepcopy
+import torch
+
 class Node () :
     def __init__(self, state):
         self.state = state
@@ -79,6 +81,15 @@ def expand_pass (node) :
     node.expanded = True
     return edge
 
+def add_root_noise (root, alpha = 0.3, eps = 0.25) :
+    length = len(root.children)
+    if length <= 1:
+        return
+    dist = torch.distributions.Dirichlet(torch.full((length, ), alpha))
+    eta = dist.sample()
+    for edge, x in zip(root.children.values(), eta):
+        edge.p = (1 - eps) * edge.p + eps * x.item()
+
 def simulate (root, model, c_puct) :
     node = root
     path = []
@@ -97,11 +108,13 @@ def simulate (root, model, c_puct) :
         path.append(edge)
         node = edge.child
 
-def search (state, model, num_simulations, c_puct = 1.0) :
+def search (state, model, num_simulations, c_puct = 1.0, noise = False) :
     copy = deepcopy(state)
     node = Node(copy)
     if copy.game_over:
         return node
     for i in range(num_simulations):
         simulate(node, model, c_puct)
+        if i == 0 and noise:
+            add_root_noise(node)
     return node

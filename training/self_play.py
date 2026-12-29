@@ -41,9 +41,13 @@ def self_play (model, num_simulations, tau = 1.0, c_puct = 1.0) :
         if not has_move(state.board, state.cur_player):
             pass_turn(state)
             continue
-        root = search(state, model, num_simulations, c_puct)
-        pi = root_to_pi(root, tau)
-        r, c = sample_move(pi)
+        root = search(state, model, num_simulations, c_puct, True)
+        pi = root_to_pi(root, 1.0)
+        if len(history) <= 15:
+            move_pi = root_to_pi(root, tau)
+        else:
+            move_pi = root_to_pi(root, 0)
+        r, c = sample_move(move_pi)
         tensor = encode(state)
         history.append((tensor, pi, state.cur_player))
         if not apply_move(state, r, c):

@@ -21,11 +21,9 @@ def load_checkpoint (model, optimizer, path):
     optimizer.load_state_dict(data["optimizer_state_dict"])
     return data["round"]
 
-def main () :
+def main (resume_round, rounds, on_checkpoint = None) :
     torch.set_num_threads(1)
     ensure_checkpoint_dirs()
-    rounds = 300
-    resume_round = 200
     games_per_round = 20
     num_simulations = 120
     tau = 1.0
@@ -60,8 +58,15 @@ def main () :
         buffer.save(buffer_path(round + 1))
         elapsed = time.perf_counter() - start
         print(f"Round {round + 1} / {rounds}: {elapsed:.2f} s")
+        if on_checkpoint is not None:
+            on_checkpoint(round + 1)
 
 if __name__ == "__main__" :
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume-round", type=int, required=True)
+    parser.add_argument("--rounds", type=int, required=True)
+    args = parser.parse_args()
+    main(args.resume_round, args.rounds)
     # time.sleep(60)
     # subprocess.run(["shutdown", "/s", "/t", "0"])
